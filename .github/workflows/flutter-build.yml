@@ -168,8 +168,36 @@ jobs:
         shell: bash
 
       - name: Build rustdesk
+        shell: bash
         run: |
-          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
+          python3 -c '
+          import os, glob
+          rv = os.environ.get("RENDEZVOUS_SERVER", "").strip()
+          key = os.environ.get("RS_PUB_KEY", "").strip()
+          if not rv or not key:
+              raise RuntimeError("Missing RENDEZVOUS_SERVER or RS_PUB_KEY in GitHub Secrets!")
+          for p in glob.glob("libs/hbb_common/src/**/*.rs", recursive=True):
+              with open(p, "r", encoding="utf-8") as f:
+                  s = f.read()
+              new_s = s
+              if "pub const RENDEZVOUS_SERVERS: &[&str] = &[" in new_s:
+                  new_s = new_s.replace(
+                      "pub const RENDEZVOUS_SERVERS: &[&str] = &[",
+                      f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{rv}\", //",
+                      1,
+                  )
+              if "pub const RS_PUB_KEY: &str = \"" in new_s:
+                  new_s = new_s.replace(
+                      "pub const RS_PUB_KEY: &str = \"",
+                      f"pub const RS_PUB_KEY: &str = \"{key}\"; //",
+                      1,
+                  )
+              if new_s != s:
+                  print(f"Patched {p}")
+                  with open(p, "w", encoding="utf-8") as f:
+                      f.write(new_s)
+          '
+          python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
 
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
