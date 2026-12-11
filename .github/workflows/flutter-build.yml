@@ -171,31 +171,46 @@ jobs:
         shell: bash
         run: |
           python3 -c '
-          import os, glob
+          import os, re, glob
           rv = os.environ.get("RENDEZVOUS_SERVER", "").strip()
           key = os.environ.get("RS_PUB_KEY", "").strip()
-          if not rv or not key:
-              raise RuntimeError("Missing RENDEZVOUS_SERVER or RS_PUB_KEY in GitHub Secrets!")
+          api = os.environ.get("API_SERVER", "").strip()
+          assert rv and key, "ERROR: RENDEZVOUS_SERVER or RS_PUB_KEY secret is empty!"
+
+          patched_rv = False
+          patched_key = False
           for p in glob.glob("libs/hbb_common/src/**/*.rs", recursive=True):
               with open(p, "r", encoding="utf-8") as f:
                   s = f.read()
               new_s = s
-              if "pub const RENDEZVOUS_SERVERS: &[&str] = &[" in new_s:
-                  new_s = new_s.replace(
-                      "pub const RENDEZVOUS_SERVERS: &[&str] = &[",
-                      f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{rv}\", //",
-                      1,
+              new_s, n1 = re.subn(
+                  r"pub\s+const\s+RENDEZVOUS_SERVERS\s*:\s*&\s*(?:\x27static\s+)?\[\s*&\s*(?:\x27static\s+)?str\s*\]\s*=\s*&\[[\s\S]*?\];",
+                  f"pub const RENDEZVOUS_SERVERS: &[&str] = &[\"{rv}\"];",
+                  new_s,
+                  count=1,
+              )
+              new_s, n2 = re.subn(
+                  r"pub\s+const\s+RS_PUB_KEY\s*:\s*&\s*(?:\x27static\s+)?str\s*=\s*\"[^\"]*\";",
+                  f"pub const RS_PUB_KEY: &str = \"{key}\";",
+                  new_s,
+                  count=1,
+              )
+              if api:
+                  new_s, _ = re.subn(
+                      r"pub\s+const\s+API_SERVER\s*:\s*&\s*(?:\x27static\s+)?str\s*=\s*\"[^\"]*\";",
+                      f"pub const API_SERVER: &str = \"{api}\";",
+                      new_s,
+                      count=1,
                   )
-              if "pub const RS_PUB_KEY: &str = \"" in new_s:
-                  new_s = new_s.replace(
-                      "pub const RS_PUB_KEY: &str = \"",
-                      f"pub const RS_PUB_KEY: &str = \"{key}\"; //",
-                      1,
-                  )
+              if n1: patched_rv = True
+              if n2: patched_key = True
               if new_s != s:
-                  print(f"Patched {p}")
+                  print(f"Successfully patched {p}")
                   with open(p, "w", encoding="utf-8") as f:
                       f.write(new_s)
+
+          assert patched_rv, "ERROR: Failed to locate RENDEZVOUS_SERVERS in config.rs!"
+          assert patched_key, "ERROR: Failed to locate RS_PUB_KEY in config.rs!"
           '
           python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
