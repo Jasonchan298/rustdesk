@@ -80,7 +80,7 @@ jobs:
               arch: x86_64,
               flutter-arch: x64,
               vcpkg-triplet: x64-windows-static,
-              build-args: "--vram",
+              build-args: "--vram --incoming-only",
             }
     steps:
       - name: Checkout source code
@@ -167,7 +167,7 @@ jobs:
           head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
         shell: bash
 
-      - name: Build rustdesk
+      - name: Inject custom server config
         shell: bash
         run: |
           python3 -c '
@@ -212,7 +212,10 @@ jobs:
           assert patched_rv, "ERROR: Failed to locate RENDEZVOUS_SERVERS in config.rs!"
           assert patched_key, "ERROR: Failed to locate RS_PUB_KEY in config.rs!"
           '
-          python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
+
+      - name: Build rustdesk
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
 
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
