@@ -80,7 +80,7 @@ jobs:
               arch: x86_64,
               flutter-arch: x64,
               vcpkg-triplet: x64-windows-static,
-              build-args: "--vram --incoming-only",
+              build-args: "--vram",
             }
     steps:
       - name: Checkout source code
