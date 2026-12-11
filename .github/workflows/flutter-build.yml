@@ -211,6 +211,22 @@ jobs:
 
           assert patched_rv, "ERROR: Failed to locate RENDEZVOUS_SERVERS in config.rs!"
           assert patched_key, "ERROR: Failed to locate RS_PUB_KEY in config.rs!"
+
+          patched_incoming = False
+          for p in glob.glob("src/**/*.rs", recursive=True) + glob.glob("libs/**/*.rs", recursive=True):
+              with open(p, "r", encoding="utf-8") as f:
+                  s = f.read()
+              new_s, n3 = re.subn(
+                  r"(pub\s+fn\s+is_incoming_only\s*\([^)]*\)\s*->\s*bool\s*\{)",
+                  r"\1 if true { return true; }",
+                  s,
+              )
+              if n3:
+                  patched_incoming = True
+                  print(f"Enforced incoming-only mode in {p}")
+                  with open(p, "w", encoding="utf-8") as f:
+                      f.write(new_s)
+          assert patched_incoming, "ERROR: Failed to locate is_incoming_only()!"
           '
 
       - name: Build rustdesk
